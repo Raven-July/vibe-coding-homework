@@ -100,9 +100,34 @@ def load_and_validate_panel(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dic
         raise ValueError("duration_median_min must be complete and non-negative")
 
     key = ["canonical_station_id", "trip_date", "member_casual", "rideable_type"]
+    source_panel_rows = int(len(panel))
     duplicate_keys = int(panel.duplicated(key).sum())
     if duplicate_keys:
-        raise ValueError(f"Panel contains {duplicate_keys} duplicate composite keys")
+        # Monthly source files can overlap by a handful of boundary-date trips.
+        # Collapse their partial aggregates explicitly so volumes are preserved.
+        invariant_columns = [
+            column for column in panel.columns
+            if column not in {*key, "trip_count", "duration_mean_min", "duration_median_min", "duration_total_min"}
+        ]
+        duplicate_rows = panel.loc[panel.duplicated(key, keep=False)]
+        varying = duplicate_rows.groupby(key, observed=True, dropna=False)[invariant_columns].nunique(dropna=False)
+        bad = varying.columns[varying.gt(1).any()].tolist()
+        if bad:
+            raise ValueError(f"Duplicate panel keys disagree on invariant columns: {bad}")
+        panel["_weighted_partial_median"] = panel["duration_median_min"] * panel["trip_count"]
+        aggregation = {column: "first" for column in invariant_columns}
+        aggregation.update({
+            "trip_count": "sum",
+            "duration_total_min": "sum",
+            "_weighted_partial_median": "sum",
+        })
+        panel = panel.groupby(key, observed=True, dropna=False, as_index=False).agg(aggregation)
+        panel["duration_mean_min"] = panel["duration_total_min"] / panel["trip_count"].clip(lower=1)
+        panel["duration_median_min"] = panel.pop("_weighted_partial_median") / panel["trip_count"].clip(lower=1)
+        LOG.warning(
+            "Collapsed %s duplicate partial aggregate cells (%s source rows -> %s rows)",
+            duplicate_keys, source_panel_rows, len(panel),
+        )
 
     weather_columns = [column for column, _ in WEATHER_COLUMNS.values()]
     weather_variants = panel.groupby("trip_date")[weather_columns].nunique(dropna=False)
@@ -124,12 +149,14 @@ def load_and_validate_panel(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dic
         )
     integrity = {
         "status": "PASS",
+        "source_panel_rows": source_panel_rows,
         "panel_rows": int(len(panel)),
         "trip_count_sum": int(panel["trip_count"].sum()),
         "date_min": weather["trip_date"].min().date().isoformat(),
         "date_max": weather["trip_date"].max().date().isoformat(),
         "calendar_days": int(len(weather)),
-        "duplicate_composite_keys": duplicate_keys,
+        "duplicate_composite_keys_in_source": duplicate_keys,
+        "duplicate_composite_keys_after_consolidation": int(panel.duplicated(key).sum()),
         "inconsistent_weather_dates": inconsistent,
         "missing_calendar_dates": missing_calendar_dates,
         "weather_missing_cells": int(weather[weather_columns].isna().sum().sum()),
@@ -643,7 +670,7 @@ def main() -> None:
     print("\n=== 核心统计发现 ===")
     for index, finding in enumerate(findings, start=1):
         print(f"{index}. {finding}")
-    print("\n注意：当前输入为 17 天合成冬季样本；显著性与弹性估计仅用于流程验证。")
+    print("\n注意：相关性与天气留存率属于观察性 EDA，不应解释为因果效应。")
     LOG.info(
         "PASS | group rows=%s; correlations=%s; thermal bins=%s; retention rows=%s",
         len(group_summary), len(correlations), len(thermal), len(retention),

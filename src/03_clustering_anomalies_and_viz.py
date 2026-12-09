@@ -106,8 +106,20 @@ def load_inputs(daily_path: Path, hourly_path: Path) -> tuple[pd.DataFrame, pd.D
     if hourly[["trip_date", "trip_hour", "trip_count"]].isna().any().any():
         raise ValueError("Hourly aggregate input has missing required values")
     keys = ["canonical_station_id", "trip_date", "member_casual", "rideable_type"]
-    if daily.duplicated(keys).any() or daily["trip_count"].lt(0).any() or hourly["trip_count"].lt(0).any():
-        raise ValueError("Duplicate daily keys or negative trip counts detected")
+    duplicate_keys = int(daily.duplicated(keys).sum())
+    if duplicate_keys:
+        invariant = [column for column in daily.columns if column not in {*keys, "trip_count", "duration_mean_min", "duration_median_min", "duration_total_min"}]
+        duplicate_rows = daily.loc[daily.duplicated(keys, keep=False)]
+        varying = duplicate_rows.groupby(keys, observed=True, dropna=False)[invariant].nunique(dropna=False)
+        bad = varying.columns[varying.gt(1).any()].tolist()
+        if bad:
+            raise ValueError(f"Duplicate daily keys disagree on invariant columns: {bad}")
+        aggregation = {column: "first" for column in invariant}
+        aggregation["trip_count"] = "sum"
+        daily = daily.groupby(keys, observed=True, dropna=False, as_index=False).agg(aggregation)
+        LOG.warning("Collapsed %s duplicate partial daily aggregate cells", duplicate_keys)
+    if daily["trip_count"].lt(0).any() or hourly["trip_count"].lt(0).any():
+        raise ValueError("Negative trip counts detected")
     weather = daily[["trip_date", *WEATHER, "temporal_regime"]].drop_duplicates()
     if weather.duplicated("trip_date").any():
         raise ValueError("Weather differs within a date")
@@ -231,10 +243,7 @@ def fit_clusters(features, seed, accessed):
         candidates, fallback = ([2] if n >= 3 else []), True
     trials, labels_by_key = [], {}
     for k in candidates:
-        models = {
-            "KMeans": KMeans(n_clusters=k, random_state=seed, n_init=50),
-            "GaussianMixture": GaussianMixture(n_components=k, random_state=seed, n_init=20, reg_covar=1e-5),
-        }
+        models = {"KMeans": KMeans(n_clusters=k, random_state=seed, n_init=50)}
         for name, model in models.items():
             try:
                 labels = model.fit_predict(matrix)
@@ -246,7 +255,7 @@ def fit_clusters(features, seed, accessed):
                 trials.append({"model": name, "k": k, "silhouette_score": np.nan, "status": f"failed:{type(error).__name__}"})
     valid = [row for row in trials if np.isfinite(row["silhouette_score"])]
     if valid:
-        best = max(valid, key=lambda row: (row["silhouette_score"], row["model"] == "KMeans"))
+        best = max(valid, key=lambda row: row["silhouette_score"])
         labels = labels_by_key[(best["model"], best["k"])]
         model_name, selected_k, score = best["model"], best["k"], float(best["silhouette_score"])
     else:
@@ -373,10 +382,12 @@ def segment_retention(daily, weather, accessed):
     grid["trip_count"] = grid.trip_count.fillna(0); grid = grid.merge(weather, on="trip_date", validate="many_to_one")
     grid["day_of_week"] = grid.trip_date.dt.dayofweek
     wind90 = float(weather.AWND_mps.quantile(.9))
+    cold10 = float(weather.TMAX_C.quantile(.1))
     conditions = {
         "Clear baseline": lambda x: x.PRCP_mm.eq(0)&x.SNOW_mm.eq(0)&x.SNWD_mm.eq(0)&x.AWND_mps.lt(wind90),
         "Light rain": lambda x: x.PRCP_mm.gt(0)&x.PRCP_mm.lt(5), "Heavy rain": lambda x: x.PRCP_mm.ge(5),
-        "Strong wind": lambda x: x.AWND_mps.ge(wind90), "Snow/depth": lambda x: x.SNOW_mm.gt(0)|x.SNWD_mm.gt(0),
+        "Strong wind": lambda x: x.AWND_mps.ge(wind90), "Low temperature": lambda x: x.TMAX_C.le(cold10),
+        "Snow/depth": lambda x: x.SNOW_mm.gt(0)|x.SNWD_mm.gt(0),
     }
     rows = []
     for (member, bike), group in grid.groupby(["member_casual", "rideable_type"], sort=False):
@@ -389,7 +400,7 @@ def segment_retention(daily, weather, accessed):
             ratio = 1.0 if name == "Clear baseline" else float(normalized[mask].mean()) if mask.any() else np.nan
             rows.append({"segment": f"{member.title()}-{'Electric' if bike == 'electric_bike' else 'Classic'}", "member_casual": member, "rideable_type": bike, "weather_condition": name, "retention_ratio": ratio, "event_days": int(mask.sum()), "estimation_note": "weekday-normalized demand index; clear baseline fixed to 1.0"})
     counts_by_condition = {name: int(fn(weather).sum()) for name, fn in conditions.items()}
-    summary = {"wind_p90_mps": wind90, "condition_day_counts": counts_by_condition, "interpretation": "Exploratory weekday-normalized index; overlapping conditions are not causal effects."}
+    summary = {"wind_p90_mps": wind90, "low_temperature_p10_c": cold10, "condition_day_counts": counts_by_condition, "interpretation": "Exploratory weekday-normalized index; overlapping conditions are not causal effects."}
     return provenance(pd.DataFrame(rows), accessed), summary
 
 
@@ -422,7 +433,7 @@ def plot_weather(thermal, bends, retention, accessed, output):
     axes[0].legend(frameon=False, title="Customer type"); sns.despine(ax=axes[0])
 
     segments = ["Member-Classic", "Member-Electric", "Casual-Classic", "Casual-Electric"]
-    conditions = ["Clear baseline", "Light rain", "Heavy rain", "Strong wind", "Snow/depth"]
+    conditions = ["Clear baseline", "Light rain", "Heavy rain", "Strong wind", "Low temperature", "Snow/depth"]
     heat = retention.pivot(index="segment", columns="weather_condition", values="retention_ratio").reindex(index=segments, columns=conditions)
     support = retention.pivot(index="segment", columns="weather_condition", values="event_days").reindex(index=segments, columns=conditions)
     annotations = heat.copy().astype(object)
@@ -488,6 +499,7 @@ def plot_clusters(assignments, profiles, anomalies, accessed, output):
 def json_safe(value):
     if isinstance(value, dict): return {str(k): json_safe(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)): return [json_safe(v) for v in value]
+    if isinstance(value, np.bool_): return bool(value)
     if isinstance(value, np.integer): return int(value)
     if isinstance(value, (np.floating, float)): return float(value) if np.isfinite(value) else None
     if isinstance(value, (pd.Timestamp, datetime, date)): return value.isoformat()
@@ -525,7 +537,7 @@ def main():
         "temperature_response": {"bin_width_c": args.thermal_bin_width_c, "marginal_bends_c": bends, "sufficient_for_confirmatory_bend": sufficient, "sufficiency_rule": ">=60 dates and >=18 C span"},
         "weather_retention": retention_summary,
         "key_readings": {"lowest_adverse_weather_retention": {"segment": weakest.segment, "condition": weakest.weather_condition, "retention_ratio": weakest.retention_ratio, "event_days": weakest.event_days}, "top_anomaly": top.iloc[0][["canonical_station_id","trip_date","trip_count","expected_trip_count","residual_z","weather_condition"]].to_dict()},
-        "limitations": ["Current sample is a short synthetic winter validation set; claims are exploratory.", "Weather conditions overlap; retention indices are descriptive, not causal.", "Lakefront distance uses an approximate polyline."],
+        "limitations": ["This is observational EDA; cluster and retention patterns are not causal effects.", "Weather conditions overlap; retention indices are descriptive, not causal.", "Lakefront distance uses an approximate polyline."],
         "outputs": {name: str(path.relative_to(ROOT)) for name, path in paths.items()},
     }
     with (TABLE_DIR/"03_clustering_anomalies_metrics.json").open("w", encoding="utf-8") as handle:
@@ -541,7 +553,7 @@ def main():
     print("4. Top 5 站点×日期异常：")
     for row in top.head().itertuples(): print(f"   #{row.anomaly_rank} {row.trip_date} {row.canonical_station_id}: 观测={row.trip_count:.0f}, 期望={row.expected_trip_count:.2f}, Z={row.residual_z:+.2f}, {row.weather_condition}.")
     print(f"5. 核心图已生成：{paths['figure_1'].relative_to(ROOT)}；{paths['figure_2'].relative_to(ROOT)}")
-    print("   注意：当前为 17 天合成冬季样本，所有实体解释均属探索性流程验证。")
+    print("   注意：聚类、异常与天气留存均为观察性 EDA，不作因果解释。")
     LOG.info("PASS | profiles=%s, anomalies=%s, figures=2", len(profiles), len(top))
 
 
