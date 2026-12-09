@@ -1,0 +1,77 @@
+{
+  "generated_at_utc": "2026-12-09T16:05:28.005703+00:00",
+  "accessed_date": "2026-12-09",
+  "data_source": "Divvy System Data & NOAA NCEI",
+  "inputs_are_aggregate_only": true,
+  "cross_stage_consistency_checks": {
+    "stage_01_to_04_trip_counts_identical": true,
+    "full_2024_calendar": true,
+    "integrity_gate_pass": true,
+    "weather_complete": true,
+    "source_input_matches_inventory": true,
+    "balanced_panel_trip_sum": true,
+    "h2_heavy_rain_json_csv_match": true,
+    "h1_member_heavy_rain_json_csv_match": true,
+    "h1_casual_heavy_rain_json_csv_match": true,
+    "h2_strong_wind_json_csv_match": true,
+    "h1_member_strong_wind_json_csv_match": true,
+    "h1_casual_strong_wind_json_csv_match": true,
+    "h2_low_temp_json_csv_match": true,
+    "h1_member_low_temp_json_csv_match": true,
+    "h1_casual_low_temp_json_csv_match": true
+  },
+  "data_license_compliance": {
+    "raw_and_processed_ignore_rules_present": true,
+    "tracked_raw_or_processed_files": [],
+    "raw_or_processed_paths_in_git_status": [],
+    "pass": true,
+    "worktree_clean": false,
+    "git_status_short": [
+      "M outputs/figures/fig1_weather_nonlinear_response.png",
+      " M outputs/figures/fig3_h1_h2_validation.png",
+      "?? README.md",
+      "?? docs/final_report.md",
+      "?? outputs/figures/final_key_fig1_discovery.png",
+      "?? outputs/figures/final_key_fig2_validation.png",
+      "?? outputs/tables/05_final_deliverables_metrics.json",
+      "?? src/05_generate_final_deliverables.py"
+    ]
+  },
+  "generated_files": [
+    {
+      "path": "outputs/figures/final_key_fig1_discovery.png",
+      "size_bytes": 1009681,
+      "sha256": "4ac8518d3ee2bda421155ff6fa145af009f8dac51b6a7455ecb78ec7e8055183"
+    },
+    {
+      "path": "outputs/figures/final_key_fig2_validation.png",
+      "size_bytes": 370529,
+      "sha256": "fba9439a37e75f94b323c833337b69e6bb0ce477a2d1b68d1c485b5d8df9496d"
+    },
+    {
+      "path": "outputs/figures/fig1_weather_nonlinear_response.png",
+      "size_bytes": 1009681,
+      "sha256": "4ac8518d3ee2bda421155ff6fa145af009f8dac51b6a7455ecb78ec7e8055183"
+    },
+    {
+      "path": "outputs/figures/fig3_h1_h2_validation.png",
+      "size_bytes": 370529,
+      "sha256": "fba9439a37e75f94b323c833337b69e6bb0ce477a2d1b68d1c485b5d8df9496d"
+    },
+    {
+      "path": "docs/final_report.md",
+      "size_bytes": 11782,
+      "sha256": "d51622884dfbc6e80338fa46ff47596a8ed2e70ddbb8c8563c330c3a232815e2"
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 2459,
+      "sha256": "6853535b1a8baeadfaa9f621076a329f34ae3300f3e52abc964f458b1907e176"
+    }
+  ],
+  "figure_export_dpi": 300,
+  "conclusion": {
+    "H1": "partially_supported",
+    "H2": "partially_supported"
+  }
+}
