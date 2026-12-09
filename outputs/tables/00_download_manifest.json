@@ -1,0 +1,259 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-09T09:19:10.468535+00:00",
+  "accessed_date": "2026-12-09",
+  "requested_year": 2024,
+  "requested_months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "synthetic_files_removed": [],
+  "files": [
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202401-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202401-divvy-tripdata.zip",
+      "file_size_bytes": 5450495,
+      "file_size_mb": 5.450495,
+      "sha256": "1a4efaba66d1a7a6450cbb699a53de9ef7b0bb0879949117f294cd91839fc427",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-01",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202401-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202402-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202402-divvy-tripdata.zip",
+      "file_size_bytes": 8455339,
+      "file_size_mb": 8.455339,
+      "sha256": "2d983bec2e3e0d9b5218c0a8ac63d827018ef0006cf1f21b7f1d58b68052ae9a",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-02",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202402-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202403-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202403-divvy-tripdata.zip",
+      "file_size_bytes": 10964676,
+      "file_size_mb": 10.964676,
+      "sha256": "f8e0b7eb42aabff4c18fee98371712e79820b56718d8c0247047385fd05d28a2",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-03",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202403-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202404-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202404-divvy-tripdata.zip",
+      "file_size_bytes": 15413128,
+      "file_size_mb": 15.413128,
+      "sha256": "a0609d3835e8fa58def3330ac61a8e61f27cfabf852d30afc2ab756712e2fe8b",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-04",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202404-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202405-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202405-divvy-tripdata.zip",
+      "file_size_bytes": 22817320,
+      "file_size_mb": 22.81732,
+      "sha256": "3231936efd3d7438522bf9332caabc111f216f3c933f5967d1d94b74c8ffe69b",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-05",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202405-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202406-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202406-divvy-tripdata.zip",
+      "file_size_bytes": 28816235,
+      "file_size_mb": 28.816235,
+      "sha256": "283697cdea56224c2119a93683e7e95a03c5f9fa1bd749c39b97373b85672f78",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-06",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202406-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202407-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202407-divvy-tripdata.zip",
+      "file_size_bytes": 29232600,
+      "file_size_mb": 29.2326,
+      "sha256": "a0c9c2453c9e1e071314780193b68bc502c53389136bd8e2f35b4254babe46ac",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-07",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202407-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202408-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202408-divvy-tripdata.zip",
+      "file_size_bytes": 30062136,
+      "file_size_mb": 30.062136,
+      "sha256": "91a8a24aaa3234a3b0b6363dd6158535a3dd65ae8c3e43443f830a5b8da7baae",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-08",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202408-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202409-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202409-divvy-tripdata.zip",
+      "file_size_bytes": 31775154,
+      "file_size_mb": 31.775154,
+      "sha256": "39a7c546d7c2534b69ec8ccd6113a372a3c7999e41f7222848d99dd4c0eb3183",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-09",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202409-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202410-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202410-divvy-tripdata.zip",
+      "file_size_bytes": 22713795,
+      "file_size_mb": 22.713795,
+      "sha256": "f58aa4dead420d60d7eabae0b31d135990024de107eb003b9670b04120d67767",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-10",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202410-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202411-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202411-divvy-tripdata.zip",
+      "file_size_bytes": 13826814,
+      "file_size_mb": 13.826814,
+      "sha256": "40e38c439d15129d4d285be79d596f3b32251a276fc2a96d1b75161b999325c2",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-11",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202411-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://divvy-tripdata.s3.amazonaws.com/202412-divvy-tripdata.zip",
+      "local_path": "data/raw/divvy/202412-divvy-tripdata.zip",
+      "file_size_bytes": 6947835,
+      "file_size_mb": 6.947835,
+      "sha256": "62264ba830bf8e9fc1eaf05325afc4fff2cb2da67fbc352c0ca34b5408371f0e",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024-12",
+      "download_status": "existing",
+      "asset_type": "divvy_monthly_trips",
+      "csv_members": [
+        "202412-divvy-tripdata.csv"
+      ],
+      "landing_page": "https://divvybikes.com/system-data"
+    },
+    {
+      "source_url": "https://gbfs.lyft.com/gbfs/2.3/chi/en/station_information.json",
+      "local_path": "data/raw/divvy/divvy_station_information_gbfs.json",
+      "file_size_bytes": 683082,
+      "file_size_mb": 0.683082,
+      "sha256": "54830df2346ac97e386e240909395c13f04ee861bb6e4cb16d1d67fa2e561e4e",
+      "accessed_date": "2026-12-09",
+      "data_version": "GBFS 2.3/current snapshot",
+      "download_status": "existing",
+      "asset_type": "divvy_station_information",
+      "discovery_url": "https://gbfs.divvybikes.com/gbfs/2.3/gbfs.json",
+      "station_count": 2086
+    },
+    {
+      "source_url": "https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=USW00094846,USW00014819&startDate=2024-01-01&endDate=2024-12-31&dataTypes=PRCP,SNWD,SNOW,AWND,TMAX,TMIN&units=metric&format=csv&includeStationName=true&includeStationLocation=true",
+      "local_path": "data/raw/noaa/noaa_chicago_2024_daily.csv",
+      "file_size_bytes": 95265,
+      "file_size_mb": 0.095265,
+      "sha256": "7ddfb6ca603385ea6955c4cdcc745785b3a8c195bfdf8bb9d469d0a5fe45baa9",
+      "accessed_date": "2026-12-09",
+      "data_version": "2024",
+      "download_status": "existing",
+      "asset_type": "noaa_daily_summaries",
+      "units": "metric",
+      "stations": [
+        "USW00094846",
+        "USW00014819"
+      ],
+      "data_types": [
+        "PRCP",
+        "SNWD",
+        "SNOW",
+        "AWND",
+        "TMAX",
+        "TMIN"
+      ],
+      "coverage": {
+        "USW00094846": {
+          "unique_dates": 366,
+          "date_min": "2024-01-01",
+          "date_max": "2024-12-31"
+        },
+        "USW00014819": {
+          "unique_dates": 366,
+          "date_min": "2024-01-01",
+          "date_max": "2024-12-31"
+        }
+      }
+    }
+  ],
+  "summary": {
+    "file_count": 14,
+    "total_size_bytes": 227253874,
+    "total_size_mb": 227.253874
+  },
+  "provenance_footer": "Data Source: Divvy System Data & NOAA NCEI | Version/Accessed Date: 2026-12-09",
+  "license_note": "Raw Divvy trip data remain under git-ignored data/raw and must not be redistributed."
+}
