@@ -1,4 +1,15 @@
 asset,type,rows,size_bytes,modified_utc,note,data_source,version_accessed_date
-data/raw/divvy/synthetic_divvy_trips.csv,divvy_trip,240,37462,2026-11-09T09:02:03.720111+00:00,,Divvy System Data & NOAA NCEI,2026-11-09
-data/raw/divvy/synthetic_station_information.json,divvy_station_gbfs,4,725,2026-11-09T09:02:03.723420+00:00,,Divvy System Data & NOAA NCEI,2026-11-09
-data/raw/noaa/synthetic_noaa_daily_summaries.csv,noaa_weather,34,3117,2026-11-09T09:02:03.730664+00:00,,Divvy System Data & NOAA NCEI,2026-11-09
+data/raw/divvy/202401-divvy-tripdata.zip::202401-divvy-tripdata.csv,divvy_trip,144873,5450495,2026-12-09T08:45:25.141790+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202402-divvy-tripdata.zip::202402-divvy-tripdata.csv,divvy_trip,223164,8455339,2026-12-09T08:55:28.783159+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202403-divvy-tripdata.zip::202403-divvy-tripdata.csv,divvy_trip,301687,10964676,2026-12-09T08:55:47.065420+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202404-divvy-tripdata.zip::202404-divvy-tripdata.csv,divvy_trip,415025,15413128,2026-12-09T09:02:04.198669+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202405-divvy-tripdata.zip::202405-divvy-tripdata.csv,divvy_trip,609493,22817320,2026-12-09T09:02:31.626676+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202406-divvy-tripdata.zip::202406-divvy-tripdata.csv,divvy_trip,710721,28816235,2026-12-09T09:08:31.998955+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202407-divvy-tripdata.zip::202407-divvy-tripdata.csv,divvy_trip,748962,29232600,2026-12-09T09:10:13.918904+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202408-divvy-tripdata.zip::202408-divvy-tripdata.csv,divvy_trip,755639,30062136,2026-12-09T09:11:20.738795+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202409-divvy-tripdata.zip::202409-divvy-tripdata.csv,divvy_trip,821276,31775154,2026-12-09T09:12:47.060988+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202410-divvy-tripdata.zip::202410-divvy-tripdata.csv,divvy_trip,616281,22713795,2026-12-09T09:13:51.609712+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202411-divvy-tripdata.zip::202411-divvy-tripdata.csv,divvy_trip,335075,13826814,2026-12-09T09:14:22.737111+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/202412-divvy-tripdata.zip::202412-divvy-tripdata.csv,divvy_trip,178372,6947835,2026-12-09T09:14:58.086180+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/divvy/divvy_station_information_gbfs.json,divvy_station_gbfs,2086,683082,2026-12-09T09:01:35.844725+00:00,,Divvy System Data & NOAA NCEI,2026-12-09
+data/raw/noaa/noaa_chicago_2024_daily.csv,noaa_weather,732,95265,2026-12-09T09:01:42.517740+00:00,,Divvy System Data & NOAA NCEI,2026-12-09

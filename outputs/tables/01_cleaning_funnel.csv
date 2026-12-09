@@ -1,9 +1,12 @@
-stage,rows_entering,rows_dropped,drop_pct_of_entering,drop_pct_of_initial,rows_remaining,remaining_pct_of_initial,data_source,version_accessed_date
-input,240,0,0.0,0.0,240,100.0,Divvy System Data & NOAA NCEI,2026-11-09
-duplicate_ride_id,240,0,0.0,0.0,240,100.0,Divvy System Data & NOAA NCEI,2026-11-09
-invalid_or_missing_timestamp,240,0,0.0,0.0,240,100.0,Divvy System Data & NOAA NCEI,2026-11-09
-timestamp_reversed,240,0,0.0,0.0,240,100.0,Divvy System Data & NOAA NCEI,2026-11-09
-duration_under_1_min,240,0,0.0,0.0,240,100.0,Divvy System Data & NOAA NCEI,2026-11-09
-duration_over_1440_min,240,0,0.0,0.0,240,100.0,Divvy System Data & NOAA NCEI,2026-11-09
-coordinates_missing_or_outside_chicago,240,1,0.416667,0.416667,239,99.583333,Divvy System Data & NOAA NCEI,2026-11-09
-clean_output,239,0,0.0,0.0,239,99.583333,Divvy System Data & NOAA NCEI,2026-11-09
+stage,action,rows_entering,rows_flagged,rows_dropped,drop_pct_of_entering,drop_pct_of_initial,rows_remaining,remaining_pct_of_initial,data_source,version_accessed_date
+input,retain,5860568,0,0,0.0,0.0,5860568,100.0,Divvy System Data & NOAA NCEI,2026-12-09
+duplicate_ride_id_within_asset,filter,5860568,0,0,0.0,0.0,5860568,100.0,Divvy System Data & NOAA NCEI,2026-12-09
+invalid_or_missing_timestamp,filter,5860568,0,470,0.00802,0.00802,5860098,99.99198,Divvy System Data & NOAA NCEI,2026-12-09
+timestamp_reversed,filter,5860098,0,184,0.00314,0.00314,5859914,99.988841,Divvy System Data & NOAA NCEI,2026-12-09
+duration_under_1_min,filter,5859914,0,131290,2.240477,2.240227,5728624,97.748614,Divvy System Data & NOAA NCEI,2026-12-09
+duration_over_1440_min,filter,5728624,0,7610,0.132842,0.129851,5721014,97.618763,Divvy System Data & NOAA NCEI,2026-12-09
+start_station_id_missing_with_complete_coordinates,diagnostic_only,5721014,1004969,0,0.0,0.0,5721014,97.618763,Divvy System Data & NOAA NCEI,2026-12-09
+end_station_id_missing_with_complete_coordinates,diagnostic_only,5721014,1008803,0,0.0,0.0,5721014,97.618763,Divvy System Data & NOAA NCEI,2026-12-09
+coordinates_missing_or_outside_chicago,filter,5721014,0,136,0.002377,0.002321,5720878,97.616443,Divvy System Data & NOAA NCEI,2026-12-09
+missing_origin_station_metadata_for_station_panel,exclude_from_station_level_panel,5720878,1004924,1004924,17.565905,17.147212,4715954,80.469231,Divvy System Data & NOAA NCEI,2026-12-09
+clean_output,filter,4715954,0,0,0.0,0.0,4715954,80.469231,Divvy System Data & NOAA NCEI,2026-12-09

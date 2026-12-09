@@ -7,6 +7,7 @@ git-ignored ``data/raw`` tree and are never copied to tracked outputs.
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import json
 import logging
@@ -19,7 +20,6 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_datetime64_any_dtype
-from sklearn.cluster import DBSCAN
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,27 +80,67 @@ def setup_dirs() -> None:
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def usable_zip_member(name: str) -> bool:
+    parts = Path(name).parts
+    return (
+        name.lower().endswith(".csv")
+        and "__MACOSX" not in parts
+        and not Path(name).name.startswith("._")
+    )
+
+
+def is_synthetic_path(path: Path) -> bool:
+    return path.name.lower().startswith("synthetic_")
+
+
 def csv_sources(folder: Path) -> list[tuple[Path, str | None]]:
     sources: list[tuple[Path, str | None]] = []
     for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        if is_synthetic_path(path):
+            LOG.warning(
+                "Skipping synthetic fixture to avoid mixing with official data: %s",
+                path.relative_to(ROOT),
+            )
+            continue
         lower = path.name.lower()
         if lower.endswith((".csv", ".csv.gz")):
             sources.append((path, None))
         elif lower.endswith(".zip"):
             try:
                 with zipfile.ZipFile(path) as archive:
-                    sources.extend((path, name) for name in archive.namelist() if name.lower().endswith(".csv"))
+                    sources.extend(
+                        (path, name)
+                        for name in archive.namelist()
+                        if usable_zip_member(name)
+                    )
             except zipfile.BadZipFile:
                 LOG.warning("Skipping invalid ZIP: %s", path)
     return sources
 
 
-def read_csv_source(source: tuple[Path, str | None]) -> pd.DataFrame:
+def read_csv_source(
+    source: tuple[Path, str | None], **kwargs: object
+) -> pd.DataFrame | Iterable[pd.DataFrame]:
     path, member = source
     if member is None:
-        return pd.read_csv(path, low_memory=False)
+        return pd.read_csv(path, low_memory=False, **kwargs)
     with zipfile.ZipFile(path) as archive, archive.open(member) as handle:
-        return pd.read_csv(handle, low_memory=False)
+        result = pd.read_csv(handle, low_memory=False, **kwargs)
+        if isinstance(result, pd.io.parsers.TextFileReader):
+            # A TextFileReader cannot outlive the archive context.
+            return list(result)
+        return result
+
+
+def iter_csv_chunks(
+    source: tuple[Path, str | None], **kwargs: object
+) -> Iterable[pd.DataFrame]:
+    path, member = source
+    if member is None:
+        yield from pd.read_csv(path, low_memory=False, **kwargs)
+        return
+    with zipfile.ZipFile(path) as archive, archive.open(member) as handle:
+        yield from pd.read_csv(handle, low_memory=False, **kwargs)
 
 
 def source_label(source: tuple[Path, str | None]) -> str:
@@ -132,6 +172,149 @@ def canonicalize_trip_columns(frame: pd.DataFrame, source: str) -> pd.DataFrame:
     result = frame.rename(columns=mapping).loc[:, list(REQUIRED_TRIP_FIELDS)].copy()
     result["source_asset"] = source
     return result
+
+
+def trip_column_mapping(
+    source: tuple[Path, str | None],
+    required: Iterable[str] = REQUIRED_TRIP_FIELDS,
+) -> dict[str, str]:
+    header = read_csv_source(source, nrows=0)
+    assert isinstance(header, pd.DataFrame)
+    mapping: dict[str, str] = {}
+    missing: list[str] = []
+    for field in required:
+        column = alias_column(header, field)
+        if column is None:
+            missing.append(field)
+        else:
+            mapping[field] = column
+    if missing:
+        raise ValueError(
+            f"Trip source {source_label(source)} is missing required fields: "
+            f"{', '.join(missing)}"
+        )
+    return mapping
+
+
+def load_trip_source(source: tuple[Path, str | None]) -> pd.DataFrame:
+    mapping = trip_column_mapping(source)
+    actual_to_canonical = {actual: field for field, actual in mapping.items()}
+    string_fields = (
+        "ride_id", "rideable_type", "started_at", "ended_at",
+        "start_station_name", "start_station_id", "end_station_name",
+        "end_station_id", "member_casual",
+    )
+    dtype = {mapping[field]: "string" for field in string_fields}
+    dtype.update(
+        {mapping[field]: "float32" for field in ("start_lat", "start_lng", "end_lat", "end_lng")}
+    )
+    frame = read_csv_source(
+        source,
+        usecols=list(actual_to_canonical),
+        dtype=dtype,
+    )
+    assert isinstance(frame, pd.DataFrame)
+    frame = frame.rename(columns=actual_to_canonical).loc[:, list(REQUIRED_TRIP_FIELDS)]
+    frame["source_asset"] = source_label(source)
+    for column in ("start_lat", "start_lng", "end_lat", "end_lng"):
+        frame[column] = pd.to_numeric(frame[column], errors="coerce", downcast="float")
+    for column in (
+        "ride_id", "rideable_type", "start_station_name", "start_station_id",
+        "end_station_name", "end_station_id", "member_casual",
+    ):
+        frame[column] = frame[column].astype("string").str.strip()
+        frame.loc[frame[column].eq(""), column] = pd.NA
+    frame["rideable_type"] = frame["rideable_type"].astype("category")
+    frame["member_casual"] = frame["member_casual"].astype("category")
+    return frame
+
+
+def collect_station_observations(
+    sources: list[tuple[Path, str | None]],
+    chunk_size: int = 250_000,
+) -> pd.DataFrame:
+    fields = (
+        "start_station_id", "start_station_name", "start_lat", "start_lng",
+        "end_station_id", "end_station_name", "end_lat", "end_lng",
+    )
+    parts: list[pd.DataFrame] = []
+    for source in sources:
+        mapping = trip_column_mapping(source, fields)
+        actual_to_canonical = {actual: field for field, actual in mapping.items()}
+        dtype = {
+            mapping[field]: ("float32" if field.endswith(("_lat", "_lng")) else "string")
+            for field in fields
+        }
+        chunks = iter_csv_chunks(
+            source,
+            usecols=list(actual_to_canonical),
+            dtype=dtype,
+            chunksize=chunk_size,
+        )
+        for chunk in chunks:
+            chunk = chunk.rename(columns=actual_to_canonical)
+            for role in ("start", "end"):
+                part = chunk[
+                    [
+                        f"{role}_station_id",
+                        f"{role}_station_name",
+                        f"{role}_lat",
+                        f"{role}_lng",
+                    ]
+                ].copy()
+                part.columns = ["station_id", "station_name", "lat", "lng"]
+                part["station_id"] = part["station_id"].astype("string").str.strip()
+                part["station_name"] = part["station_name"].astype("string").str.strip()
+                valid = (
+                    part["station_id"].notna()
+                    & part["station_name"].notna()
+                    & part["lat"].between(
+                        CHICAGO_BOUNDS["lat_min"], CHICAGO_BOUNDS["lat_max"]
+                    )
+                    & part["lng"].between(
+                        CHICAGO_BOUNDS["lng_min"], CHICAGO_BOUNDS["lng_max"]
+                    )
+                )
+                part = part.loc[valid].copy()
+                if part.empty:
+                    continue
+                part["lat_round4"] = part["lat"].round(4)
+                part["lng_round4"] = part["lng"].round(4)
+                part["station_name_normalized"] = (
+                    part["station_name"]
+                    .str.lower()
+                    .str.replace(r"\s+", " ", regex=True)
+                    .str.strip()
+                )
+                part["observed_role"] = role
+                grouped = (
+                    part.groupby(
+                        [
+                            "station_id", "station_name", "station_name_normalized",
+                            "lat_round4", "lng_round4", "observed_role",
+                        ],
+                        observed=True,
+                        as_index=False,
+                    )
+                    .size()
+                    .rename(columns={"size": "occurrence_count"})
+                )
+                parts.append(grouped)
+        LOG.info("Scanned station observations: %s", source_label(source))
+    if not parts:
+        raise ValueError("No valid station observations found in official Divvy assets")
+    combined = pd.concat(parts, ignore_index=True)
+    return (
+        combined.groupby(
+            [
+                "station_id", "station_name", "station_name_normalized",
+                "lat_round4", "lng_round4", "observed_role",
+            ],
+            observed=True,
+            as_index=False,
+        )["occurrence_count"]
+        .sum()
+    )
 
 
 def load_trips() -> tuple[pd.DataFrame, list[str]]:
@@ -192,15 +375,23 @@ def chicago_coordinate_mask(frame: pd.DataFrame) -> pd.Series:
 
 
 def clean_trips(trips: pd.DataFrame, accessed_date: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    work = trips.copy()
+    work = trips
     initial_rows = len(work)
     funnel: list[dict[str, object]] = []
 
-    def record(stage: str, before: int, after: int) -> None:
+    def record(
+        stage: str,
+        before: int,
+        after: int,
+        rows_flagged: int = 0,
+        action: str = "filter",
+    ) -> None:
         dropped = before - after
         funnel.append({
             "stage": stage,
+            "action": action,
             "rows_entering": before,
+            "rows_flagged": rows_flagged,
             "rows_dropped": dropped,
             "drop_pct_of_entering": round(100 * dropped / before, 6) if before else 0.0,
             "drop_pct_of_initial": round(100 * dropped / initial_rows, 6) if initial_rows else 0.0,
@@ -208,11 +399,11 @@ def clean_trips(trips: pd.DataFrame, accessed_date: str) -> tuple[pd.DataFrame, 
             "remaining_pct_of_initial": round(100 * after / initial_rows, 6) if initial_rows else 0.0,
         })
 
-    record("input", initial_rows, initial_rows)
+    record("input", initial_rows, initial_rows, action="retain")
     before = len(work)
     duplicate = work["ride_id"].notna() & work["ride_id"].duplicated(keep="first")
     work = work.loc[~duplicate].copy()
-    record("duplicate_ride_id", before, len(work))
+    record("duplicate_ride_id_within_asset", before, len(work))
 
     work["started_at"] = parse_chicago_time(work["started_at"])
     work["ended_at"] = parse_chicago_time(work["ended_at"])
@@ -235,15 +426,82 @@ def clean_trips(trips: pd.DataFrame, accessed_date: str) -> tuple[pd.DataFrame, 
     work = work.loc[work["duration_min"] <= 1440.0].copy()
     record("duration_over_1440_min", before, len(work))
 
+    start_coords_complete = work[["start_lat", "start_lng"]].notna().all(axis=1)
+    end_coords_complete = work[["end_lat", "end_lng"]].notna().all(axis=1)
+    start_id_missing = work["start_station_id"].isna()
+    end_id_missing = work["end_station_id"].isna()
+    record(
+        "start_station_id_missing_with_complete_coordinates",
+        len(work),
+        len(work),
+        int((start_id_missing & start_coords_complete).sum()),
+        action="diagnostic_only",
+    )
+    record(
+        "end_station_id_missing_with_complete_coordinates",
+        len(work),
+        len(work),
+        int((end_id_missing & end_coords_complete).sum()),
+        action="diagnostic_only",
+    )
+
     before = len(work)
     work = work.loc[chicago_coordinate_mask(work)].copy()
     record("coordinates_missing_or_outside_chicago", before, len(work))
+
+    before = len(work)
+    missing_origin_station = (
+        work["start_station_id"].isna() | work["start_station_name"].isna()
+    )
+    work = work.loc[~missing_origin_station].copy()
+    record(
+        "missing_origin_station_metadata_for_station_panel",
+        before,
+        len(work),
+        int(missing_origin_station.sum()),
+        action="exclude_from_station_level_panel",
+    )
     record("clean_output", len(work), len(work))
 
     funnel_frame = pd.DataFrame(funnel)
     funnel_frame["data_source"] = SOURCE
     funnel_frame["version_accessed_date"] = accessed_date
     return work.reset_index(drop=True), funnel_frame
+
+
+def combine_funnels(
+    funnels: list[pd.DataFrame], accessed_date: str
+) -> pd.DataFrame:
+    if not funnels:
+        raise ValueError("No cleaning funnels were produced")
+    stages = funnels[0]["stage"].tolist()
+    initial_rows = int(
+        sum(int(frame.iloc[0]["rows_entering"]) for frame in funnels)
+    )
+    rows: list[dict[str, object]] = []
+    for stage in stages:
+        selected = [
+            frame.loc[frame["stage"].eq(stage)].iloc[0] for frame in funnels
+        ]
+        entering = int(sum(int(row["rows_entering"]) for row in selected))
+        dropped = int(sum(int(row["rows_dropped"]) for row in selected))
+        flagged = int(sum(int(row["rows_flagged"]) for row in selected))
+        remaining = int(sum(int(row["rows_remaining"]) for row in selected))
+        rows.append({
+            "stage": stage,
+            "action": selected[0]["action"],
+            "rows_entering": entering,
+            "rows_flagged": flagged,
+            "rows_dropped": dropped,
+            "drop_pct_of_entering": round(100 * dropped / entering, 6) if entering else 0.0,
+            "drop_pct_of_initial": round(100 * dropped / initial_rows, 6) if initial_rows else 0.0,
+            "rows_remaining": remaining,
+            "remaining_pct_of_initial": round(100 * remaining / initial_rows, 6) if initial_rows else 0.0,
+        })
+    result = pd.DataFrame(rows)
+    result["data_source"] = SOURCE
+    result["version_accessed_date"] = accessed_date
+    return result
 
 
 def valid_station_observations(trips: pd.DataFrame) -> pd.DataFrame:
@@ -283,25 +541,90 @@ def haversine_distance_m(lat: pd.Series, lng: pd.Series, center_lat: float, cent
 
 
 def harmonize_stations(
-    trips: pd.DataFrame, accessed_date: str
+    observations: pd.DataFrame, accessed_date: str
 ) -> tuple[pd.DataFrame, dict[str, object]]:
-    observations = valid_station_observations(trips)
     if observations.empty:
         raise ValueError("No valid station observations are available for harmonization")
 
-    coordinates = observations[["lat_round4", "lng_round4"]].drop_duplicates().reset_index(drop=True)
-    radians = np.radians(coordinates[["lat_round4", "lng_round4"]].to_numpy())
-    coordinates["cluster_label"] = DBSCAN(
-        eps=50.0 / EARTH_RADIUS_M,
-        min_samples=1,
-        metric="haversine",
-        algorithm="ball_tree",
-    ).fit_predict(radians)
+    valid_observation_count = int(observations["occurrence_count"].sum())
+    identity_columns = [
+        "station_id", "station_name", "station_name_normalized"
+    ]
+    location_columns = [
+        *identity_columns, "lat_round4", "lng_round4"
+    ]
+    location_counts = (
+        observations.groupby(
+            location_columns,
+            observed=True,
+            as_index=False,
+        )["occurrence_count"]
+        .sum()
+    )
+    identity_totals = (
+        observations.groupby(
+            identity_columns,
+            observed=True,
+            as_index=False,
+        )
+        .agg(
+            occurrence_count=("occurrence_count", "sum"),
+            observed_roles=(
+                "observed_role",
+                lambda x: "|".join(sorted(set(x))),
+            ),
+        )
+    )
+    representatives = (
+        location_counts.sort_values(
+            [
+                *identity_columns,
+                "occurrence_count",
+                "lat_round4",
+                "lng_round4",
+            ],
+            ascending=[True, True, True, False, True, True],
+        )
+        .drop_duplicates(identity_columns, keep="first")
+        .drop(columns="occurrence_count")
+        .merge(identity_totals, on=identity_columns, validate="one_to_one")
+    )
+    coordinates = (
+        representatives[["lat_round4", "lng_round4"]]
+        .drop_duplicates()
+        .sort_values(["lat_round4", "lng_round4"])
+        .reset_index(drop=True)
+    )
+    centers: list[tuple[float, float]] = []
+    labels: list[int] = []
+    for latitude, longitude in coordinates[
+        ["lat_round4", "lng_round4"]
+    ].itertuples(index=False, name=None):
+        if not centers:
+            centers.append((float(latitude), float(longitude)))
+            labels.append(0)
+            continue
+        center_array = np.asarray(centers, dtype=float)
+        lat1 = np.radians(center_array[:, 0])
+        lng1 = np.radians(center_array[:, 1])
+        lat2 = np.radians(float(latitude))
+        lng2 = np.radians(float(longitude))
+        distance = 2 * EARTH_RADIUS_M * np.arcsin(np.sqrt(
+            np.sin((lat1 - lat2) / 2) ** 2
+            + np.cos(lat1) * np.cos(lat2)
+            * np.sin((lng1 - lng2) / 2) ** 2
+        ))
+        nearest = int(np.argmin(distance))
+        if float(distance[nearest]) <= 50.0:
+            labels.append(nearest)
+        else:
+            labels.append(len(centers))
+            centers.append((float(latitude), float(longitude)))
+    coordinates["cluster_label"] = labels
 
     cluster_rows: list[dict[str, object]] = []
     for label, group in coordinates.groupby("cluster_label", sort=True):
-        center_lat = float(group["lat_round4"].mean())
-        center_lng = float(group["lng_round4"].mean())
+        center_lat, center_lng = centers[int(label)]
         signature = "|".join(
             f"{lat:.4f},{lng:.4f}"
             for lat, lng in sorted(zip(group["lat_round4"], group["lng_round4"]))
@@ -317,13 +640,10 @@ def harmonize_stations(
                 "cluster_label": int(label),
             })
     coordinate_map = pd.DataFrame(cluster_rows)
-    observations = observations.merge(coordinate_map, on=["lat_round4", "lng_round4"], validate="many_to_one")
-
-    key_columns = ["station_id", "station_name", "station_name_normalized", "lat_round4", "lng_round4",
-                   "canonical_station_id", "canonical_lat", "canonical_lng", "cluster_label"]
-    mapping = (
-        observations.groupby(key_columns, dropna=False, as_index=False)
-        .agg(occurrence_count=("observed_role", "size"), observed_roles=("observed_role", lambda x: "|".join(sorted(set(x)))))
+    mapping = representatives.merge(
+        coordinate_map,
+        on=["lat_round4", "lng_round4"],
+        validate="many_to_one",
     )
     # Compute row-wise because each canonical station has its own centroid.
     lat1 = np.radians(mapping["lat_round4"].to_numpy(float))
@@ -348,13 +668,21 @@ def harmonize_stations(
     same_location_groups = int(mapping.loc[mapping["same_location_different_id_flag"], "canonical_station_id"].nunique())
     max_distance = float(mapping["distance_to_canonical_m"].max())
     if max_distance > 50.0001:
-        LOG.warning("DBSCAN chain produced a point %.2f m from its cluster centroid", max_distance)
+        raise ValueError(
+            f"Station harmonization radius gate failed: {max_distance:.2f} m"
+        )
 
     summary: dict[str, object] = {
-        "valid_station_observations": int(len(observations)),
+        "valid_station_observations": valid_observation_count,
         "historical_station_ids": int(meaningful_ids.nunique()),
-        "station_name_coordinate_combinations": int(len(mapping)),
-        "unique_rounded_coordinates": int(len(coordinates)),
+        "raw_station_name_coordinate_combinations": int(len(location_counts)),
+        "raw_unique_rounded_coordinates": int(
+            location_counts[["lat_round4", "lng_round4"]]
+            .drop_duplicates()
+            .shape[0]
+        ),
+        "station_id_name_representatives": int(len(representatives)),
+        "representative_unique_coordinates": int(len(coordinates)),
         "canonical_stations": int(mapping["canonical_station_id"].nunique()),
         "same_name_different_location_names": same_name_groups,
         "historical_ids_in_same_name_different_location": len(name_drift_ids),
@@ -364,6 +692,9 @@ def harmonize_stations(
         "historical_ids_with_either_name_or_location_drift": len(name_drift_ids | location_drift_ids),
         "max_coordinate_to_canonical_distance_m": round(max_distance, 3),
         "clustering_radius_m": 50,
+        "representative_location_rule": (
+            "most frequent rounded-4 coordinate per station_id + station_name"
+        ),
     }
     mapping["data_source"] = SOURCE
     mapping["version_accessed_date"] = accessed_date
@@ -373,17 +704,17 @@ def harmonize_stations(
 
 def attach_start_canonical(trips: pd.DataFrame, station_map: pd.DataFrame) -> pd.DataFrame:
     work = trips.copy()
-    work["lat_round4"] = work["start_lat"].round(4)
-    work["lng_round4"] = work["start_lng"].round(4)
-    lookup_columns = ["station_id", "station_name", "lat_round4", "lng_round4", "canonical_station_id",
-                      "canonical_lat", "canonical_lng"]
+    lookup_columns = [
+        "station_id", "station_name", "canonical_station_id",
+        "canonical_lat", "canonical_lng",
+    ]
     lookup = station_map[lookup_columns].drop_duplicates(
-        ["station_id", "station_name", "lat_round4", "lng_round4"]
+        ["station_id", "station_name"]
     )
     work = work.merge(
         lookup,
-        left_on=["start_station_id", "start_station_name", "lat_round4", "lng_round4"],
-        right_on=["station_id", "station_name", "lat_round4", "lng_round4"],
+        left_on=["start_station_id", "start_station_name"],
+        right_on=["station_id", "station_name"],
         how="left",
         validate="many_to_one",
     ).drop(columns=["station_id", "station_name"])
@@ -564,13 +895,21 @@ def aggregate_panels(
     accessed_date: str,
     allow_incomplete_weather: bool,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
-    work = trips.copy()
+    work = trips[
+        [
+            "ride_id", "rideable_type", "started_at", "duration_min",
+            "member_casual", "canonical_station_id", "canonical_lat",
+            "canonical_lng",
+        ]
+    ].copy()
     work["trip_date"] = work["started_at"].dt.tz_localize(None).dt.normalize()
     work["trip_hour"] = work["started_at"].dt.floor("h")
 
     daily_keys = ["canonical_station_id", "trip_date", "member_casual", "rideable_type"]
     daily = (
-        work.groupby(daily_keys, dropna=False, as_index=False)
+        work.groupby(
+            daily_keys, dropna=False, observed=True, as_index=False
+        )
         .agg(
             trip_count=("ride_id", "size"),
             duration_mean_min=("duration_min", "mean"),
@@ -581,7 +920,11 @@ def aggregate_panels(
         )
     )
     hourly = (
-        work.groupby(["canonical_station_id", "trip_hour"], as_index=False)
+        work.groupby(
+            ["canonical_station_id", "trip_hour"],
+            observed=True,
+            as_index=False,
+        )
         .agg(
             trip_count=("ride_id", "size"),
             duration_mean_min=("duration_min", "mean"),
@@ -659,16 +1002,90 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
     args = parse_args()
     setup_dirs()
-    raw_trips, divvy_assets = load_trips()
-    clean, funnel = clean_trips(raw_trips, args.accessed_date)
-    station_map, station_summary = harmonize_stations(raw_trips, args.accessed_date)
-    clean = attach_start_canonical(clean, station_map)
+
+    trip_sources: list[tuple[Path, str | None]] = []
+    for source in csv_sources(DIVVY_DIR):
+        header = read_csv_source(source, nrows=0)
+        assert isinstance(header, pd.DataFrame)
+        if alias_column(header, "started_at") is not None:
+            trip_sources.append(source)
+    if not trip_sources:
+        raise FileNotFoundError(
+            f"No official Divvy trip CSV/ZIP assets found below {DIVVY_DIR}"
+        )
+    divvy_assets = [source_label(source) for source in trip_sources]
+
+    station_observations = collect_station_observations(trip_sources)
+    station_map, station_summary = harmonize_stations(
+        station_observations, args.accessed_date
+    )
+    del station_observations
+    gc.collect()
+
     raw_weather, noaa_assets = load_weather()
     weather, weather_summary = standardize_weather(raw_weather, args.noaa_input_units)
-    daily, hourly, panel_summary = aggregate_panels(
-        clean, weather, args.accessed_date, args.allow_incomplete_weather
-    )
-    total_dropped = int(len(raw_trips) - len(clean))
+    del raw_weather
+
+    funnels: list[pd.DataFrame] = []
+    daily_parts: list[pd.DataFrame] = []
+    hourly_parts: list[pd.DataFrame] = []
+    panel_parts: list[dict[str, object]] = []
+    input_rows = 0
+    clean_rows = 0
+    for source in trip_sources:
+        trips = load_trip_source(source)
+        source_rows = len(trips)
+        input_rows += source_rows
+        clean, source_funnel = clean_trips(trips, args.accessed_date)
+        del trips
+        clean = attach_start_canonical(clean, station_map)
+        source_clean_rows = len(clean)
+        clean_rows += source_clean_rows
+        daily_part, hourly_part, panel_part = aggregate_panels(
+            clean,
+            weather,
+            args.accessed_date,
+            args.allow_incomplete_weather,
+        )
+        funnels.append(source_funnel)
+        daily_parts.append(daily_part)
+        hourly_parts.append(hourly_part)
+        panel_parts.append(panel_part)
+        LOG.info(
+            "Processed %s: %s -> %s station-panel trips",
+            source_label(source),
+            f"{source_rows:,}",
+            f"{source_clean_rows:,}",
+        )
+        del clean, daily_part, hourly_part, source_funnel
+        gc.collect()
+
+    funnel = combine_funnels(funnels, args.accessed_date)
+    daily = pd.concat(daily_parts, ignore_index=True)
+    hourly = pd.concat(hourly_parts, ignore_index=True)
+    missing_weather_dates = sorted({
+        value
+        for part in panel_parts
+        for value in part["trip_dates_missing_weather"]
+    })
+    panel_summary: dict[str, object] = {
+        "clean_trip_rows": clean_rows,
+        "trip_dates": int(daily["trip_date"].nunique()),
+        "daily_panel_rows": int(len(daily)),
+        "hourly_feature_rows": int(len(hourly)),
+        "daily_panel_unmatched_weather_rows": int(sum(
+            int(part["daily_panel_unmatched_weather_rows"]) for part in panel_parts
+        )),
+        "daily_panel_rows_with_incomplete_weather": int(sum(
+            int(part["daily_panel_rows_with_incomplete_weather"]) for part in panel_parts
+        )),
+        "trip_dates_missing_weather": missing_weather_dates,
+        "covid_trip_rows": int(sum(
+            int(part["covid_trip_rows"]) for part in panel_parts
+        )),
+        "processing_mode": "two_pass_station_scan_then_monthly_clean_and_aggregate",
+    }
+    total_dropped = input_rows - clean_rows
     summary: dict[str, object] = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "accessed_date": args.accessed_date,
@@ -676,10 +1093,15 @@ def main() -> None:
         "input_assets": {"divvy": divvy_assets, "noaa": noaa_assets},
         "integrity_gate_status": "PASS",
         "trip_cleaning": {
-            "input_rows": int(len(raw_trips)),
-            "clean_rows": int(len(clean)),
+            "input_rows": input_rows,
+            "clean_rows": clean_rows,
             "total_dropped": total_dropped,
-            "total_drop_pct": round(100 * total_dropped / len(raw_trips), 6) if len(raw_trips) else 0.0,
+            "total_drop_pct": round(100 * total_dropped / input_rows, 6) if input_rows else 0.0,
+            "retention_pct": round(100 * clean_rows / input_rows, 6) if input_rows else 0.0,
+            "duplicate_scope_note": (
+                "ride_id duplicates are checked within each official monthly asset; "
+                "official monthly archives are non-overlapping by construction"
+            ),
             "funnel": funnel.drop(columns=["data_source", "version_accessed_date"]).to_dict(orient="records"),
         },
         "station_harmonization": station_summary,
@@ -696,7 +1118,7 @@ def main() -> None:
     write_outputs(funnel, station_map, weather, daily, hourly, summary, args.accessed_date)
     LOG.info(
         "PASS | trips %s -> %s; canonical stations=%s; daily rows=%s; hourly rows=%s",
-        f"{len(raw_trips):,}", f"{len(clean):,}", station_summary["canonical_stations"],
+        f"{input_rows:,}", f"{clean_rows:,}", station_summary["canonical_stations"],
         f"{len(daily):,}", f"{len(hourly):,}",
     )
     LOG.info("Station drift summary: %s", json.dumps(station_summary, ensure_ascii=False))

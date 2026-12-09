@@ -1,9 +1,12 @@
-# Project Context: Chicago Divvy Bike-Sharing & NOAA Weather EDA (Presentation 1)
+# Project Context: Chicago Divvy Bike-Sharing & NOAA Weather Course Project
 
-## 1. Objective & Scope (First Presentation Only)
-- We are conducting Phase 1 Exploratory Data Analysis (EDA) via Vibe Coding on Chicago Divvy station-level trip data merged with NOAA daily/hourly weather observations.
-- Goal for Presentation 1: Complete 3+ rigorous analytical tasks (Data Cleaning & Spatio-Temporal Alignment, Statistical & Correlation Analysis, Station Clustering & Anomaly Detection, and High-Impact Visualization), formulate 2-3 testable research hypotheses based on empirical anomalies/patterns, and log AI vs. Human contributions.
-- DO NOT implement heavy downstream causal/counterfactual validation experiments or complex predictive deployment pipelines yet—those belong to Presentations 2-4.
+## 1. Objective & Scope (Full Course Assignment)
+- Conduct a reproducible analysis of Chicago Divvy station-level trips merged with NOAA daily/hourly weather observations.
+- Complete at least three rigorous exploratory analysis categories, such as Data Cleaning & Spatio-Temporal Alignment, Statistical & Correlation Analysis, Station Clustering & Anomaly Detection, and High-Impact Visualization.
+- Formulate one clear, falsifiable core research hypothesis grounded in the exploratory evidence.
+- Design and run at least one independent validation experiment that can support or challenge the core hypothesis; report assumptions, test design, uncertainty, and limitations.
+- Record and critically analyze the division of work between AI and human contributors, including decisions, verification, and corrections.
+- Keep validation proportionate to the course assignment; complex production deployment pipelines remain out of scope unless explicitly requested.
 
 ## 2. Data Sources & License Compliance
 - Divvy Trips & Stations: Sourced from https://divvybikes.com/system-data (or mirror https://data.cityofchicago.org/Transportation/Divvy-Trips/fg6s-gzvg).

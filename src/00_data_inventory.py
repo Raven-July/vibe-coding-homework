@@ -34,13 +34,19 @@ def cli():
  return a
 def setup():
  for p in (D,N,ROOT/"data/processed",ROOT/"src",ROOT/"outputs/figures",O,ROOT/"docs"):p.mkdir(parents=True,exist_ok=True)
+def usable_member(name):
+ parts=Path(name).parts;base=Path(name).name
+ return name.lower().endswith(".csv") and "__MACOSX" not in parts and not base.startswith("._")
+def synthetic_path(path):return path.name.lower().startswith("synthetic_")
 def sources(folder):
  out=[];js=[]
  for p in sorted(x for x in folder.rglob("*") if x.is_file()):
+  if synthetic_path(p):
+   LOG.warning("Skipping synthetic fixture to avoid mixing with official data: %s",p.relative_to(ROOT));continue
   if p.name.lower().endswith((".csv",".csv.gz")):out.append((p,None))
   elif p.name.lower().endswith(".zip"):
    try:
-    with zipfile.ZipFile(p) as z:out += [(p,m) for m in z.namelist() if m.lower().endswith(".csv")]
+    with zipfile.ZipFile(p) as z:out += [(p,m) for m in z.namelist() if usable_member(m)]
    except zipfile.BadZipFile:LOG.warning("Invalid ZIP %s",p)
   elif p.name.lower().endswith((".json",".geojson")):js.append(p)
  return out,js
@@ -64,7 +70,8 @@ def regime(y):return "2019_pre_covid" if y<=2019 else ("2020_covid_shock" if y==
 class Divvy:
  def __init__(self):
   self.rows=0;self.miss=Counter({x:0 for x in FIELDS});self.ride=Counter();self.member=Counter();self.reg=Counter()
-  self.ids={"start":set(),"end":set()};self.xy={"start":set(),"end":set()};self.low=self.high=None;self.badtime=0
+  self.ids={"start":set(),"end":set()};self.xy={"start":set(),"end":set()};self.id_missing_coords_complete=Counter()
+  self.low=self.high=None;self.badtime=0
  def add(self,f):
   n=len(f);self.rows+=n;c={x:col(f,x) for x in FIELDS}
   for k,v in c.items():self.miss[k]+=n if v is None else int(f[v].isna().sum())
@@ -79,7 +86,12 @@ class Divvy:
     self.reg.update(v.dt.year.map(regime).value_counts().to_dict())
   for s in ("start","end"):
    if c[f"{s}_station_id"]:self.ids[s].update(idset(f[c[f"{s}_station_id"]]))
-   if c[f"{s}_lat"] and c[f"{s}_lng"]:self.xy[s].update(coord(f[c[f"{s}_lat"]],f[c[f"{s}_lng"]]))
+   if c[f"{s}_lat"] and c[f"{s}_lng"]:
+    lat=pd.to_numeric(f[c[f"{s}_lat"]],errors="coerce");lng=pd.to_numeric(f[c[f"{s}_lng"]],errors="coerce")
+    self.xy[s].update(coord(lat,lng))
+    sid=f[c[f"{s}_station_id"]].astype("string").str.strip() if c[f"{s}_station_id"] else pd.Series(pd.NA,index=f.index,dtype="string")
+    valid_xy=lat.between(-90,90)&lng.between(-180,180)
+    self.id_missing_coords_complete[s]+=int((sid.isna()&valid_xy).sum())
 
 def synthetic(force):
  rng=np.random.default_rng(20261109);tp=D/"synthetic_divvy_trips.csv";gp=D/"synthetic_station_information.json";wp=N/"synthetic_noaa_daily_summaries.csv"
@@ -153,7 +165,8 @@ def scan(a):
   except Exception as e:LOG.exception("Failed %s",srcname(s));assets.append(asset(s,"ERROR",0,str(e)))
  missing=pd.DataFrame([{"field":x,"missing_count":d.miss[x],"missing_pct":round(100*d.miss[x]/d.rows,4) if d.rows else np.nan} for x in FIELDS])
  compare=pd.DataFrame([{"scope":s,"station_id_unique":len(d.ids[s]),"coordinate_4dp_unique":len(d.xy[s]),
-  "id_minus_coordinate":len(d.ids[s])-len(d.xy[s])} for s in ("start","end")])
+  "id_minus_coordinate":len(d.ids[s])-len(d.xy[s]),
+  "station_id_missing_with_complete_coordinates":d.id_missing_coords_complete[s]} for s in ("start","end")])
  spans=[];quality=[]
  for station,role in STATIONS.items():
   st=states[station];dates=st["dates"];spans.append({"station":station,"rows":st["rows"],
@@ -186,7 +199,8 @@ def output(a,d,f):
  version=max(versions).isoformat() if versions else "unknown";generated=datetime.now(timezone.utc).isoformat()
  summary={"generated_at_utc":generated,"accessed_date":a.accessed_date,"inferred_data_version_date":version,"data_source":SOURCE,
   "divvy":{"rows":d.rows,"started_at_min_chicago":iso(d.low),"started_at_max_chicago":iso(d.high),"invalid_started_at":d.badtime,
-  "missingness":dict(d.miss),"rideable_type":dict(d.ride),"member_casual":dict(d.member),"regime_counts":dict(d.reg)},
+  "missingness":dict(d.miss),"station_id_missing_with_complete_coordinates":dict(d.id_missing_coords_complete),
+  "rideable_type":dict(d.ride),"member_casual":dict(d.member),"regime_counts":dict(d.reg)},
   "noaa":f["spans"].to_dict(orient="records")}
  (O/"00_data_inventory_metrics.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2))
  overview=pd.DataFrame([{"total_rows":d.rows,"started_at_min_chicago":iso(d.low),"started_at_max_chicago":iso(d.high),"invalid_started_at":d.badtime}])

@@ -1,120 +1,185 @@
 {
-  "generated_at_utc": "2026-11-09T09:24:21.298478+00:00",
-  "accessed_date": "2026-11-09",
+  "generated_at_utc": "2026-12-09T09:52:10.099710+00:00",
+  "accessed_date": "2026-12-09",
   "data_source": "Divvy System Data & NOAA NCEI",
   "input_assets": {
     "divvy": [
-      "data/raw/divvy/synthetic_divvy_trips.csv"
+      "data/raw/divvy/202401-divvy-tripdata.zip::202401-divvy-tripdata.csv",
+      "data/raw/divvy/202402-divvy-tripdata.zip::202402-divvy-tripdata.csv",
+      "data/raw/divvy/202403-divvy-tripdata.zip::202403-divvy-tripdata.csv",
+      "data/raw/divvy/202404-divvy-tripdata.zip::202404-divvy-tripdata.csv",
+      "data/raw/divvy/202405-divvy-tripdata.zip::202405-divvy-tripdata.csv",
+      "data/raw/divvy/202406-divvy-tripdata.zip::202406-divvy-tripdata.csv",
+      "data/raw/divvy/202407-divvy-tripdata.zip::202407-divvy-tripdata.csv",
+      "data/raw/divvy/202408-divvy-tripdata.zip::202408-divvy-tripdata.csv",
+      "data/raw/divvy/202409-divvy-tripdata.zip::202409-divvy-tripdata.csv",
+      "data/raw/divvy/202410-divvy-tripdata.zip::202410-divvy-tripdata.csv",
+      "data/raw/divvy/202411-divvy-tripdata.zip::202411-divvy-tripdata.csv",
+      "data/raw/divvy/202412-divvy-tripdata.zip::202412-divvy-tripdata.csv"
     ],
     "noaa": [
-      "data/raw/noaa/synthetic_noaa_daily_summaries.csv"
+      "data/raw/noaa/noaa_chicago_2024_daily.csv"
     ]
   },
   "integrity_gate_status": "PASS",
   "trip_cleaning": {
-    "input_rows": 240,
-    "clean_rows": 239,
-    "total_dropped": 1,
-    "total_drop_pct": 0.416667,
+    "input_rows": 5860568,
+    "clean_rows": 4715954,
+    "total_dropped": 1144614,
+    "total_drop_pct": 19.530769,
+    "retention_pct": 80.469231,
+    "duplicate_scope_note": "ride_id duplicates are checked within each official monthly asset; official monthly archives are non-overlapping by construction",
     "funnel": [
       {
         "stage": "input",
-        "rows_entering": 240,
+        "action": "retain",
+        "rows_entering": 5860568,
+        "rows_flagged": 0,
         "rows_dropped": 0,
         "drop_pct_of_entering": 0.0,
         "drop_pct_of_initial": 0.0,
-        "rows_remaining": 240,
+        "rows_remaining": 5860568,
         "remaining_pct_of_initial": 100.0
       },
       {
-        "stage": "duplicate_ride_id",
-        "rows_entering": 240,
+        "stage": "duplicate_ride_id_within_asset",
+        "action": "filter",
+        "rows_entering": 5860568,
+        "rows_flagged": 0,
         "rows_dropped": 0,
         "drop_pct_of_entering": 0.0,
         "drop_pct_of_initial": 0.0,
-        "rows_remaining": 240,
+        "rows_remaining": 5860568,
         "remaining_pct_of_initial": 100.0
       },
       {
         "stage": "invalid_or_missing_timestamp",
-        "rows_entering": 240,
-        "rows_dropped": 0,
-        "drop_pct_of_entering": 0.0,
-        "drop_pct_of_initial": 0.0,
-        "rows_remaining": 240,
-        "remaining_pct_of_initial": 100.0
+        "action": "filter",
+        "rows_entering": 5860568,
+        "rows_flagged": 0,
+        "rows_dropped": 470,
+        "drop_pct_of_entering": 0.00802,
+        "drop_pct_of_initial": 0.00802,
+        "rows_remaining": 5860098,
+        "remaining_pct_of_initial": 99.99198
       },
       {
         "stage": "timestamp_reversed",
-        "rows_entering": 240,
-        "rows_dropped": 0,
-        "drop_pct_of_entering": 0.0,
-        "drop_pct_of_initial": 0.0,
-        "rows_remaining": 240,
-        "remaining_pct_of_initial": 100.0
+        "action": "filter",
+        "rows_entering": 5860098,
+        "rows_flagged": 0,
+        "rows_dropped": 184,
+        "drop_pct_of_entering": 0.00314,
+        "drop_pct_of_initial": 0.00314,
+        "rows_remaining": 5859914,
+        "remaining_pct_of_initial": 99.988841
       },
       {
         "stage": "duration_under_1_min",
-        "rows_entering": 240,
-        "rows_dropped": 0,
-        "drop_pct_of_entering": 0.0,
-        "drop_pct_of_initial": 0.0,
-        "rows_remaining": 240,
-        "remaining_pct_of_initial": 100.0
+        "action": "filter",
+        "rows_entering": 5859914,
+        "rows_flagged": 0,
+        "rows_dropped": 131290,
+        "drop_pct_of_entering": 2.240477,
+        "drop_pct_of_initial": 2.240227,
+        "rows_remaining": 5728624,
+        "remaining_pct_of_initial": 97.748614
       },
       {
         "stage": "duration_over_1440_min",
-        "rows_entering": 240,
+        "action": "filter",
+        "rows_entering": 5728624,
+        "rows_flagged": 0,
+        "rows_dropped": 7610,
+        "drop_pct_of_entering": 0.132842,
+        "drop_pct_of_initial": 0.129851,
+        "rows_remaining": 5721014,
+        "remaining_pct_of_initial": 97.618763
+      },
+      {
+        "stage": "start_station_id_missing_with_complete_coordinates",
+        "action": "diagnostic_only",
+        "rows_entering": 5721014,
+        "rows_flagged": 1004969,
         "rows_dropped": 0,
         "drop_pct_of_entering": 0.0,
         "drop_pct_of_initial": 0.0,
-        "rows_remaining": 240,
-        "remaining_pct_of_initial": 100.0
+        "rows_remaining": 5721014,
+        "remaining_pct_of_initial": 97.618763
+      },
+      {
+        "stage": "end_station_id_missing_with_complete_coordinates",
+        "action": "diagnostic_only",
+        "rows_entering": 5721014,
+        "rows_flagged": 1008803,
+        "rows_dropped": 0,
+        "drop_pct_of_entering": 0.0,
+        "drop_pct_of_initial": 0.0,
+        "rows_remaining": 5721014,
+        "remaining_pct_of_initial": 97.618763
       },
       {
         "stage": "coordinates_missing_or_outside_chicago",
-        "rows_entering": 240,
-        "rows_dropped": 1,
-        "drop_pct_of_entering": 0.416667,
-        "drop_pct_of_initial": 0.416667,
-        "rows_remaining": 239,
-        "remaining_pct_of_initial": 99.583333
+        "action": "filter",
+        "rows_entering": 5721014,
+        "rows_flagged": 0,
+        "rows_dropped": 136,
+        "drop_pct_of_entering": 0.002377,
+        "drop_pct_of_initial": 0.002321,
+        "rows_remaining": 5720878,
+        "remaining_pct_of_initial": 97.616443
+      },
+      {
+        "stage": "missing_origin_station_metadata_for_station_panel",
+        "action": "exclude_from_station_level_panel",
+        "rows_entering": 5720878,
+        "rows_flagged": 1004924,
+        "rows_dropped": 1004924,
+        "drop_pct_of_entering": 17.565905,
+        "drop_pct_of_initial": 17.147212,
+        "rows_remaining": 4715954,
+        "remaining_pct_of_initial": 80.469231
       },
       {
         "stage": "clean_output",
-        "rows_entering": 239,
+        "action": "filter",
+        "rows_entering": 4715954,
+        "rows_flagged": 0,
         "rows_dropped": 0,
         "drop_pct_of_entering": 0.0,
         "drop_pct_of_initial": 0.0,
-        "rows_remaining": 239,
-        "remaining_pct_of_initial": 99.583333
+        "rows_remaining": 4715954,
+        "remaining_pct_of_initial": 80.469231
       }
     ]
   },
   "station_harmonization": {
-    "valid_station_observations": 479,
-    "historical_station_ids": 4,
-    "station_name_coordinate_combinations": 4,
-    "unique_rounded_coordinates": 3,
-    "canonical_stations": 3,
-    "same_name_different_location_names": 0,
-    "historical_ids_in_same_name_different_location": 0,
-    "same_location_different_id_clusters": 1,
-    "historical_ids_in_same_location_different_id": 2,
-    "historical_ids_reused_across_locations": 0,
-    "historical_ids_with_either_name_or_location_drift": 2,
-    "max_coordinate_to_canonical_distance_m": 0.0,
-    "clustering_radius_m": 50
+    "valid_station_observations": 9542532,
+    "historical_station_ids": 1774,
+    "raw_station_name_coordinate_combinations": 40814,
+    "raw_unique_rounded_coordinates": 37491,
+    "station_id_name_representatives": 1872,
+    "representative_unique_coordinates": 1825,
+    "canonical_stations": 1696,
+    "same_name_different_location_names": 2,
+    "historical_ids_in_same_name_different_location": 4,
+    "same_location_different_id_clusters": 156,
+    "historical_ids_in_same_location_different_id": 319,
+    "historical_ids_reused_across_locations": 85,
+    "historical_ids_with_either_name_or_location_drift": 323,
+    "max_coordinate_to_canonical_distance_m": 49.978,
+    "clustering_radius_m": 50,
+    "representative_location_rule": "most frequent rounded-4 coordinate per station_id + station_name"
   },
   "weather_standardization": {
     "input_unit_system": "metric",
     "invalid_date_rows": 0,
     "duplicate_station_date_rows_collapsed": 0,
-    "ohare_dates": 17,
-    "midway_dates": 17,
-    "combined_dates": 17,
+    "ohare_dates": 366,
+    "midway_dates": 366,
+    "combined_dates": 366,
     "imputed_from_midway_by_metric": {
-      "PRCP": 1,
+      "PRCP": 0,
       "SNWD": 0,
       "SNOW": 0,
       "AWND": 0,
@@ -140,14 +205,15 @@
     "tmax_below_tmin_rows": 0
   },
   "panels": {
-    "clean_trip_rows": 239,
-    "trip_dates": 17,
-    "daily_panel_rows": 125,
-    "hourly_feature_rows": 239,
+    "clean_trip_rows": 4715954,
+    "trip_dates": 366,
+    "daily_panel_rows": 679761,
+    "hourly_feature_rows": 1775679,
     "daily_panel_unmatched_weather_rows": 0,
     "daily_panel_rows_with_incomplete_weather": 0,
     "trip_dates_missing_weather": [],
-    "covid_trip_rows": 0
+    "covid_trip_rows": 0,
+    "processing_mode": "two_pass_station_scan_then_monthly_clean_and_aggregate"
   },
   "outputs": {
     "cleaning_funnel": "outputs/tables/01_cleaning_funnel.csv",

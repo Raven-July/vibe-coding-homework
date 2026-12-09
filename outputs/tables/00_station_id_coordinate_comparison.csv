@@ -1,3 +1,3 @@
-scope,station_id_unique,coordinate_4dp_unique,id_minus_coordinate,data_source,version_accessed_date
-start,4,3,1,Divvy System Data & NOAA NCEI,2026-11-09
-end,4,3,1,Divvy System Data & NOAA NCEI,2026-11-09
+scope,station_id_unique,coordinate_4dp_unique,id_minus_coordinate,station_id_missing_with_complete_coordinates,data_source,version_accessed_date
+start,1763,37736,-35973,1073951,Divvy System Data & NOAA NCEI,2026-12-09
+end,1768,3735,-1967,1097421,Divvy System Data & NOAA NCEI,2026-12-09
